@@ -1145,6 +1145,13 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
          (secRepos?'<button class="f-repos" type="button" data-repos="'+i+'" data-sec="'+secRepos+'">'+
             tr('Repos')+' <b>'+esc(txtRepos)+'</b><span class="ic">\u23f1</span></button>':'')+
          '</div>';
+      // La branche PREPA sort AVANT le bloc commun : la consigne du
+      // coach (« 4 series par bras... ») n'etait donc affichee nulle
+      // part, alors que seance_eleve la renvoie bien. Elle est ajoutee
+      // ici, sinon elle n'existe que dans la base.
+      var cP=consigneDe(exo);
+      if(cP) h+='<div class="c-info"><span class="lbl">'+tr('Consigne')+'</span>'+
+                '<span class="v">'+esc(cP)+'</span></div>';
       return h+blocFinCarte(exo,i,p);
     }
     h+='<div class="c-fmtline">'+

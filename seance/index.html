@@ -1105,7 +1105,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     var nSet=nbSeries(jourActif,i,exo);
     // PREPA : la fourchette de la semaine (6-8 en HEAVY...) n'a rien a
     // faire sur cette carte. Le coach a ecrit son chiffre dans l'objectif.
-    var prep=estPrepa(exo)?(prescrit(exo)||{}):null;
+    var prep=dicte(exo);
     var reps=prep?String(prep.reps||'').trim():String(exo.reps||'').trim();
     if(!reps&&p.format){
       var mr=String(p.format).match(/x\s*(\d+(?:\s*-\s*\d+)?)/i);
@@ -1136,10 +1136,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
       h+='<div class="c-fmtline prepa">'+
          '<span class="f-sr">'+nSet+' × '+esc(reps||'')+'</span>'+
          (vP?'<span class="f-ch">'+esc(vP)+'<small>'+esc(uP)+'</small></span>':'')+
-         '<span class="unite-bascule">'+
+         // au poids du corps il n'y a pas de charge : « KG ou LBS » ne
+         // voudrait rien dire
+         (vP?'<span class="unite-bascule">'+
            '<button type="button" data-unite="kg" data-exo="'+i+'" aria-pressed="'+(uP==='kg')+'">KG</button>'+
            '<button type="button" data-unite="lbs" data-exo="'+i+'" aria-pressed="'+(uP==='lbs')+'">LBS</button>'+
-         '</span>'+
+         '</span>':'')+
          (secRepos?'<button class="f-repos" type="button" data-repos="'+i+'" data-sec="'+secRepos+'">'+
             tr('Repos')+' <b>'+esc(txtRepos)+'</b><span class="ic">\u23f1</span></button>':'')+
          '</div>';
@@ -1247,12 +1249,24 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
            .toUpperCase()==='PREPA';
   }
   // Ce que le coach a dicte, en clair a la place des champs.
+  // Ce que le coach a dicte sur une carte PREPA. DEUX formes :
+  //   « 27.5kg 10 reps » -> une charge et des reps
+  //   « 19 reps »        -> des reps SEULES, au poids du corps
+  // `prescrit()` exige une unite et rend null dans le second cas : sans
+  // ce complement, un push up dicte affichait « rien a saisir ».
+  function dicte(exo){
+    if(!estPrepa(exo)) return null;
+    var p=prescrit(exo);
+    if(p) return {charge:+p.charge, unite:p.unite, reps:p.reps};
+    var r=repsObjectif(exo);
+    return {charge:null, unite:null, reps:r?String(r):''};
+  }
   function texteDicte(exo,i){
-    if(!estPrepa(exo)) return '';
-    var p=prescrit(exo); if(!p) return '';
+    var d=dicte(exo); if(!d) return '';
+    if(d.charge===null) return d.reps?(d.reps+' '+tr('reps')):'';
     var un=uniteChoisie(i);
-    var t=nb(conv(p.charge,p.unite,un))+' '+un;
-    return p.reps?(t+' × '+p.reps):t;
+    var t=nb(conv(d.charge,d.unite,un))+' '+un;
+    return d.reps?(t+' × '+d.reps):t;
   }
   // Quels champs cet exercice demande. Un seul endroit a lire, partout.
   function champsDe(exo){
@@ -1999,12 +2013,14 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
       var ch=champsDe(exo);
       // En PREPA rien n'est tape : on enregistre ce que le coach a
       // dicte, sinon l'historique se remplirait de 0 kg x 0.
-      var pp=estPrepa(exo)?(prescrit(exo)||{}):null;
+      var pp=dicte(exo);
       var chKg=champ(i,s,'kg'), chRp=champ(i,s,'reps');
       // la charge dictee est stockee dans l'unite AFFICHEE, puisque
       // `envoyer` transmet uniteChoisie(i) : sans conversion, basculer
-      // en LBS enregistrerait 27.5 avec UNITE=LBS.
-      var kg=pp?conv(+pp.charge||0,pp.unite,uniteChoisie(i))
+      // en LBS enregistrerait 27.5 avec UNITE=LBS. Au poids du corps la
+      // charge est nulle : on enregistre 0, et seules les reps comptent.
+      var kg=pp?(pp.charge===null?0
+                 :conv(+pp.charge||0,pp.unite,uniteChoisie(i)))
                :(chKg?(parseFloat(chKg.value)||0):0);
       var reps=pp?(parseInt(pp.reps,10)||0):(chRp?(parseInt(chRp.value,10)||0):0);
       if(ch.reps && !reps){ chRp.focus(); return; }
@@ -2042,7 +2058,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
   function toutMarquerFait(i){
     if(verrouille()) return;
     var exo=exoCourant(i), ns=nbSeries(jourActif,i,exo);
-    var pr=prescrit(exo)||{}, un=uniteChoisie(i);
+    var pr=(estPrepa(exo)?dicte(exo):prescrit(exo))||{}, un=uniteChoisie(i);
     var sp=(exo.prescription&&exo.prescription.series_prescrites)||[];
     var repsPrevu=parseInt(pr.reps,10)||0, pose=0;
     for(var s=0;s<ns;s++){

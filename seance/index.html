@@ -3,13 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Carnet de séance</title>
+<title>TRAINING</title>
+<meta property="og:title" content="TRAINING">
+<meta property="og:site_name" content="TRAINING">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#F5F1E9">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Séance">
+<meta name="apple-mobile-web-app-title" content="Training">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -796,7 +798,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
   function habiller(){
     LOC=LANG==='EN'?'en-GB':'fr-FR';
     document.documentElement.lang=LANG.toLowerCase();
-    document.title=tr('Carnet de séance');
+    // le nom de la page porte le prenom : « TRAINING ERIC » dans l'onglet et l'historique
+    document.title='TRAINING'+((typeof DATA!=='undefined'&&DATA&&DATA.eleve)?' '+String(DATA.eleve).toUpperCase():'');
     [['mChargeT','Chargement…'],['mChargeP','Récupération de ta séance.'],
      ['btnTerminer','Terminer la séance'],['histFermer','Revenir à la séance'],
      ['bFermer','Revenir à la séance'],['loupeFermer','Touche pour fermer'],

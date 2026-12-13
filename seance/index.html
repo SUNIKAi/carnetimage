@@ -1490,8 +1490,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
       });
       h+='</div>';
     }
-    h+='<button class="outil" type="button" data-hist="'+i+'">'+tr('Voir tout mon historique')+' →</button></div>';
-    return h;
+    // un exercice ou il n'y a rien a saisir (plio, corde) n'a pas d'historique a montrer
+    if(!sansSaisie(exo)) h+='<button class="outil" type="button" data-hist="'+i+'">'+tr('Voir tout mon historique')+' →</button>';
+    if(h==='<div class="outils">') return '';
+    return h+'</div>';
   }
 
   // ---------- une ligne de saisie ----------
@@ -1627,8 +1629,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
       outils+='</div></div>';
     }
     membres.forEach(function(m,n){
-      outils+='<div class="sup-outils-t">'+lettres.charAt(n)+' — '+esc(m.exo.nom)+'</div>'+
-              blocOutils(m.prevu,m.i,m.exo);
+      var bo=blocOutils(m.prevu,m.i,m.exo);
+      if(bo) outils+='<div class="sup-outils-t">'+lettres.charAt(n)+' — '+esc(m.exo.nom)+'</div>'+bo;
     });
 
     var tech=(membres[0].exo.prescription||{}).technique||

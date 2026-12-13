@@ -958,6 +958,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
       var v=etat.sets[cle(jourActif,i,s)];
       if(v) faites.push({charge:v.kg, reps:v.reps});
     }
+    // un exercice sans saisie (plio) que l'eleve a NOTE : la note doit partir
+    // quand meme, portee par une serie vide
+    if(!faites.length && sansSaisie(exo) && etat.rpe[jourActif+'-'+i])
+      faites.push({charge:0, reps:0});
     if(!faites.length) return;
     var envoi={p_jeton:jeton, p_exercice_id:exo.exercice_id, p_series:faites,
                p_unite:uniteChoisie(i).toUpperCase(), p_rpe:etat.rpe[jourActif+'-'+i]||null};
@@ -1609,6 +1613,24 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
         [10,9,8,7,5].forEach(function(v){
           rpe+='<button type="button" data-rpe="'+v+'" data-exo="'+m.i+'" aria-pressed="'+
                (etat.rpe[idx+'-'+m.i]===v)+'">'+v+'</button>';
+        });
+        rpe+='</div></div>';
+      });
+    } else if(elevePrepa()){
+      // En preparation, chaque mouvement saisi a sa note ; un superset ou
+      // il n'y a rien a saisir (plio) en a UNE, portee par son premier mouvement.
+      (aSaisir.length?aSaisir:[membres[0]]).forEach(function(m){
+        var vr=etat.rpe[idx+'-'+m.i];
+        rpe+='<div class="rpe prepa">'+
+            '<div class="rpe-ligne"><span class="rpe-tag">RPE'+
+              (aSaisir.length>1?' — '+lettres.charAt(membres.indexOf(m)):'')+'</span>'+
+            '<button class="rpe-case" type="button" data-rpeouvre="'+m.i+'" '+
+              'aria-expanded="false" aria-label="'+tr("RPE de l'exercice")+'">'+
+              (vr?vr:'')+'</button></div>'+
+            '<div class="rpe-pop" id="rpepop-'+m.i+'" hidden>';
+        [5,6,7,8,9,10].forEach(function(v){
+          rpe+='<button type="button" data-rpe="'+v+'" data-exo="'+m.i+'" '+
+               'aria-pressed="'+(vr===v)+'">'+v+'</button>';
         });
         rpe+='</div></div>';
       });

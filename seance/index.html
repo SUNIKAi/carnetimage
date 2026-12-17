@@ -975,7 +975,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     var sv=(etat.serveur||{})[c];
     if(sv && sv.ex!==exo.exercice_id) sv=null;
     return {connue:!!sv, envoi:{p_jeton:jeton, p_exercice_id:exo.exercice_id,
-            p_jour:DATA.jours[j].num, p_series:faites,
+            p_jour:(sv&&sv.jour)||DATA.jours[j].num, p_series:faites,
             p_unite:(etat.unites[c]||uniteDe(exo)).toUpperCase(),
             p_rpe:etat.rpe[c]||null, p_date:sv?sv.date:((etat.dates||{})[c]||null), p_semaine:DATA.semaine}};
   }
@@ -989,7 +989,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
   }
   function noterServeur(c,envoi,r){
     if(envoi.p_semaine!==DATA.semaine) return;
-    if(r&&r.date) etat.serveur[c]={ex:envoi.p_exercice_id,date:r.date};
+    if(r&&r.date) etat.serveur[c]={ex:envoi.p_exercice_id,date:r.date,jour:envoi.p_jour};
     else{
       // tout decoche puis recoche : c'est toujours la seance de ce jour-la
       etat.dates=etat.dates||{};
@@ -1041,10 +1041,15 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
   }
   // A quelle carte appartient une saisie. Sans `jour` (saisie ancienne) et sur
   // un exercice present deux fois, on prefere la carte deja remplie ici.
+  // Si l'exercice a change de jour depuis, on le suit.
   function placer(p,vus){
+    return placerDans(p,vus,p.jour) ||
+           (p.jour===null||p.jour===undefined ? null : placerDans(p,vus,null));
+  }
+  function placerDans(p,vus,jour){
     var bons=[], rempl=[];
     DATA.jours.forEach(function(jr,j){
-      if(p.jour!==null && p.jour!==undefined && jr.num!==p.jour) return;
+      if(jour!==null && jour!==undefined && jr.num!==jour) return;
       var ca=caches(j);
       jr.exos.forEach(function(e,i){
         var c=j+'-'+i; if(ca[i]) return;
@@ -1056,6 +1061,53 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     });
     var libres=bons.filter(function(b){ return !vus[b.c]; });
     return libres.filter(function(b){ return aDuLocal(b.c); })[0] || libres[0] || bons[0] || rempl[0] || null;
+  }
+  // L'etat local est range par POSITION (jour-exercice). Quand le coach deplace
+  // ou retire un exercice en cours de semaine, les coches doivent suivre leur
+  // exercice — sinon elles passent sur celui qui a pris la place, et partent
+  // en base sous son nom.
+  function reporterEtat(avant,apres){
+    if(!avant||!avant.jours||!apres||!apres.jours) return;
+    function sig(d){ return JSON.stringify(d.jours.map(function(j){
+      return [j.num,j.exos.map(function(e){ return e.exercice_id; })]; })); }
+    if(sig(avant)===sig(apres)) return;
+    var corr={}, pris={};
+    [true,false].forEach(function(memeJour){
+      avant.jours.forEach(function(ja,j){ ja.exos.forEach(function(ea,i){
+        var c=j+'-'+i; if(corr[c]) return;
+        apres.jours.forEach(function(jb,k){ jb.exos.forEach(function(eb,l){
+          var d=k+'-'+l;
+          if(corr[c]||pris[d]||eb.exercice_id!==ea.exercice_id) return;
+          if(memeJour&&jb.num!==ja.num) return;
+          corr[c]=d; pris[d]=true;
+        }); });
+      }); });
+    });
+    ['sets','brouillons','rpe','unites','subs','gsubs','enPlus','serveur','dates'].forEach(function(nom){
+      var neuf={}, m=etat[nom]||{};
+      Object.keys(m).forEach(function(k){
+        var p=k.split('-'), c=corr[p[0]+'-'+p[1]];
+        if(c) neuf[[c].concat(p.slice(2)).join('-')]=m[k];
+      });
+      etat[nom]=neuf;
+    });
+    // « Seance terminee » parlait de l'ancien jour
+    var fini={};
+    avant.jours.forEach(function(ja,j){
+      if(!etat.termine||!etat.termine[j]) return;
+      apres.jours.forEach(function(jb,k){
+        if(jb.num===ja.num && sig({jours:[ja]})===sig({jours:[jb]})) fini[k]=etat.termine[j];
+      });
+    });
+    etat.termine=fini;
+    var tt={};
+    Object.keys(touches).forEach(function(c){
+      if(corr[c]){ var p=corr[c].split('-'); tt[corr[c]]=[+p[1],+p[0]]; } });
+    touches=tt;
+    ecrire(CLE_FILE,(lire(CLE_FILE)||[]).map(function(x){
+      if(x.c&&x.envoi.p_semaine===apres.semaine) x.c=corr[x.c]||'retire'; return x; }));
+    if(jourActif>=apres.jours.length) jourActif=0;
+    sauver();
   }
   function photo(){
     return JSON.stringify([etat.sets,etat.rpe,etat.unites,etat.subs,etat.enPlus]);
@@ -1077,7 +1129,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
       var u=String(p.unite||'').toLowerCase();
       if(u==='kg'||u==='lbs') etat.unites[c]=u;
       if(p.rpe) etat.rpe[c]=+p.rpe;
-      etat.serveur[c]={ex:p.exercice_id,date:p.date};
+      etat.serveur[c]={ex:p.exercice_id,date:p.date,jour:p.jour};
     });
     // connue hier en base, absente aujourd'hui : effacee depuis un autre appareil
     Object.keys(etat.serveur).forEach(function(c){
@@ -1609,8 +1661,20 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
         '<span class="v">'+esc(consigne)+'</span></div></div>':'')+
       '<div class="rope-go">'+
         '<p class="rope-note">'+tr('Rien à saisir sur cet exercice.')+'</p>'+
-      '</div>'+blocSortie(prevu,i,exo)+'</article>';
+      '</div>'+rpeSeul(i)+blocSortie(prevu,i,exo)+'</article>';
   }
+  // En PREPA, une plio seule porte sa note, comme celle d'un superset.
+  function rpeSeul(i){
+    if(!elevePrepa()) return '';
+    var vr=etat.rpe[jourActif+'-'+i], h='';
+    [5,6,7,8,9,10].forEach(function(v){
+      h+='<button type="button" data-rpe="'+v+'" data-exo="'+i+'" aria-pressed="'+(vr===v)+'">'+v+'</button>'; });
+    return '<div class="rpe prepa"><div class="rpe-ligne"><span class="rpe-tag">RPE</span>'+
+      '<button class="rpe-case" type="button" data-rpeouvre="'+i+'" aria-expanded="false" aria-label="'+
+      tr("RPE de l'exercice")+'">'+(vr||'')+'</button></div>'+
+      '<div class="rpe-pop" id="rpepop-'+i+'" hidden>'+h+'</div></div>';
+  }
+
 
   function blocOutils(prevu,i,exo){
     var h='<div class="outils">';
@@ -2467,7 +2531,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     .catch(function(){});
 
   appeler('seance_eleve',{p_jeton:jeton})
-    .then(function(d){ DATA=d; ecrire(CLE_DATA,d); document.body.classList.remove('offline'); demarrer(); relire(); })
+    .then(function(d){ reporterEtat(DATA,d); DATA=d; ecrire(CLE_DATA,d); document.body.classList.remove('offline'); demarrer(); relire(); })
     .catch(function(){
       if(DATA){ document.body.classList.add('offline'); sansReseau(); return; }
       $('liste').innerHTML='<div class="msg"><h2>'+tr('Séance introuvable')+'</h2>'+

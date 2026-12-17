@@ -1912,7 +1912,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
       var i=g[0], prevu=j.exos[i], exo=exoEffectif(prevu,idx,i);
       if(estRope(exo)){ html+=blocRope(exo,i,prevu); return; }
       if(estIsoPdc(exo)){ html+=blocFixe(exo,i,prevu,tr('Isométrie')); return; }
-      if(estPlio(exo)){ html+=blocFixe(exo,i,prevu,tr('Pliométrie')); return; }
+      if(estPlio(exo)){ html+=blocFixe(exo,i,prevu,/^course /i.test(exo.nom)?'Cardio':tr('Pliométrie')); return; }
       var pdc=estPDC(exo);
       var series='';
       // la charge n'est plus pre-remplie : elle est suggeree a la saisie

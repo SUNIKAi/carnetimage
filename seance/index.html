@@ -955,32 +955,166 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     return;
   }
 
-  function envoyer(i){
-    var exo=exoCourant(i), faites=[];
-    for(var s=0;s<nbSeries(jourActif,i,exo);s++){
-      var v=etat.sets[cle(jourActif,i,s)];
-      if(v) faites.push({charge:v.kg, reps:v.reps});
+  // ---------- enregistrer, et RELIRE ce qui est enregistre ----------
+  // La base fait foi : la page relit les saisies de la semaine a l'ouverture,
+  // donc le meme lien montre la meme chose sur tous les telephones, et une
+  // correction s'ecrit a la DATE de la seance corrigee.
+  //   etat.serveur['jour-exo'] = {ex, date} : la ligne connue en base
+  var enCours={}, relu=false, touches={};
+  var CLE_FILE='seance-file-'+jeton;
+  function saisieDe(j,i){
+    var c=j+'-'+i, exo=exoEffectif(DATA.jours[j].exos[i],j,i), faites=[];
+    for(var s=0;s<nbSeries(j,i,exo);s++){
+      var v=etat.sets[cle(j,i,s)];
+      if(v) faites.push({numero:s+1, charge:v.kg, reps:v.reps});
     }
     // un exercice sans saisie (plio) que l'eleve a NOTE : la note doit partir
     // quand meme, portee par une serie vide
-    if(!faites.length && sansSaisie(exo) && etat.rpe[jourActif+'-'+i])
-      faites.push({charge:0, reps:0});
-    if(!faites.length) return;
-    var envoi={p_jeton:jeton, p_exercice_id:exo.exercice_id, p_series:faites,
-               p_unite:uniteChoisie(i).toUpperCase(), p_rpe:etat.rpe[jourActif+'-'+i]||null};
-    appeler('enregistrer_perf',envoi).catch(function(){
-      var f=lire('seance-file-'+jeton)||[];
-      f=f.filter(function(x){ return x.p_exercice_id!==envoi.p_exercice_id; });
-      f.push(envoi); ecrire('seance-file-'+jeton,f);
+    if(!faites.length && sansSaisie(exo) && etat.rpe[c])
+      faites.push({numero:1, charge:0, reps:0});
+    var sv=(etat.serveur||{})[c];
+    if(sv && sv.ex!==exo.exercice_id) sv=null;
+    return {connue:!!sv, envoi:{p_jeton:jeton, p_exercice_id:exo.exercice_id,
+            p_jour:DATA.jours[j].num, p_series:faites,
+            p_unite:(etat.unites[c]||uniteDe(exo)).toUpperCase(),
+            p_rpe:etat.rpe[c]||null, p_date:sv?sv.date:((etat.dates||{})[c]||null), p_semaine:DATA.semaine}};
+  }
+  function retirerDeFile(c){
+    ecrire(CLE_FILE,(lire(CLE_FILE)||[]).filter(function(x){
+      return !(x.c===c && x.envoi.p_semaine===DATA.semaine); }));
+  }
+  function enFile(c){
+    return (lire(CLE_FILE)||[]).some(function(x){
+      return x.c===c && x.envoi.p_semaine===DATA.semaine; });
+  }
+  function noterServeur(c,envoi,r){
+    if(envoi.p_semaine!==DATA.semaine) return;
+    if(r&&r.date) etat.serveur[c]={ex:envoi.p_exercice_id,date:r.date};
+    else{
+      // tout decoche puis recoche : c'est toujours la seance de ce jour-la
+      etat.dates=etat.dates||{};
+      if(envoi.p_date) etat.dates[c]=envoi.p_date;
+      delete etat.serveur[c];
+    }
+    sauver();
+  }
+  function envoyer(i,j){
+    if(j===undefined) j=jourActif;
+    var c=j+'-'+i;
+    // tant qu'on n'a pas relu la base, envoyer ecraserait ce qu'on ignore
+    if(!relu){ touches[c]=[i,j]; return; }
+    if(enCours[c]){ enCours[c]=2; return; }      // repartira a la fin
+    var x=saisieDe(j,i), envoi=x.envoi;
+    if(!envoi.p_series.length && !x.connue){ retirerDeFile(c); return; }
+    enCours[c]=1;
+    appeler('enregistrer_saisie',envoi).then(function(r){
+      retirerDeFile(c); noterServeur(c,envoi,r);
+    },function(){
+      if(!envoi.p_date) envoi.p_date=new Date().toISOString().slice(0,10);
+      retirerDeFile(c);
+      var f=lire(CLE_FILE)||[]; f.push({c:c,envoi:envoi}); ecrire(CLE_FILE,f);
       document.body.classList.add('offline');
+    }).then(function(){
+      var encore=enCours[c]===2; delete enCours[c];
+      if(encore) envoyer(i,j);
     });
   }
+  // Ne retire de la file QUE ce qui est vraiment parti.
   function viderFile(){
-    var f=lire('seance-file-'+jeton)||[];
-    if(!f.length) return;
-    Promise.all(f.map(function(x){ return appeler('enregistrer_perf',x).catch(function(){}); }))
-      .then(function(){ ecrire('seance-file-'+jeton,[]); });
+    var f=lire(CLE_FILE)||[];
+    return Promise.all(f.map(function(x){
+      var neuf=!!x.envoi, e=neuf?x.envoi:x;      // ancien format : l'envoi nu
+      return appeler(neuf?'enregistrer_saisie':'enregistrer_perf',e).then(function(r){
+        if(neuf) noterServeur(x.c,e,r);
+        var brut=JSON.stringify(x);
+        ecrire(CLE_FILE,(lire(CLE_FILE)||[]).filter(function(y){ return JSON.stringify(y)!==brut; }));
+      },function(){});
+    }));
   }
+  function aDuLocal(c){
+    if(etat.rpe[c]) return true;
+    return Object.keys(etat.sets).some(function(k){ return k.indexOf(c+'-')===0; });
+  }
+  function oublierLocal(c){
+    Object.keys(etat.sets).forEach(function(k){ if(k.indexOf(c+'-')===0) delete etat.sets[k]; });
+    delete etat.rpe[c];
+  }
+  // A quelle carte appartient une saisie. Sans `jour` (saisie ancienne) et sur
+  // un exercice present deux fois, on prefere la carte deja remplie ici.
+  function placer(p,vus){
+    var bons=[], rempl=[];
+    DATA.jours.forEach(function(jr,j){
+      if(p.jour!==null && p.jour!==undefined && jr.num!==p.jour) return;
+      var ca=caches(j);
+      jr.exos.forEach(function(e,i){
+        var c=j+'-'+i; if(ca[i]) return;
+        if(exoEffectif(e,j,i).exercice_id===p.exercice_id) bons.push({j:j,i:i,c:c});
+        else if(!(etat.subs||{})[c] && !(etat.gsubs||{})[c] && !aDuLocal(c))
+          (e.substituts||[]).forEach(function(s){
+            if(s.exercice_id===p.exercice_id) rempl.push({j:j,i:i,c:c,sub:s}); });
+      });
+    });
+    var libres=bons.filter(function(b){ return !vus[b.c]; });
+    return libres.filter(function(b){ return aDuLocal(b.c); })[0] || libres[0] || bons[0] || rempl[0] || null;
+  }
+  function photo(){
+    return JSON.stringify([etat.sets,etat.rpe,etat.unites,etat.subs,etat.enPlus]);
+  }
+  function appliquerSaisies(lignes){
+    var vus={}, avant=photo();
+    lignes.forEach(function(p){
+      var ou=placer(p,vus); if(!ou) return;
+      var c=ou.c; vus[c]=true;
+      if(enCours[c]||enFile(c)) return;          // plus recent ici qu'en base
+      if(ou.sub) etat.subs[c]=ou.sub;
+      var exo=exoEffectif(DATA.jours[ou.j].exos[ou.i],ou.j,ou.i), n=0;
+      oublierLocal(c);
+      if(!sansSaisie(exo)) (p.series||[]).forEach(function(z){
+        etat.sets[cle(ou.j,ou.i,z.numero-1)]={kg:+z.charge,reps:+z.reps};
+        n=Math.max(n,z.numero);
+      });
+      if(n>(exo.series||0)+enPlus(ou.j,ou.i)) etat.enPlus[c]=n-(exo.series||0);
+      var u=String(p.unite||'').toLowerCase();
+      if(u==='kg'||u==='lbs') etat.unites[c]=u;
+      if(p.rpe) etat.rpe[c]=+p.rpe;
+      etat.serveur[c]={ex:p.exercice_id,date:p.date};
+    });
+    // connue hier en base, absente aujourd'hui : effacee depuis un autre appareil
+    Object.keys(etat.serveur).forEach(function(c){
+      if(vus[c]||enCours[c]||enFile(c)) return;
+      oublierLocal(c); delete etat.serveur[c];
+    });
+    sauver();
+    return photo()!==avant;
+  }
+  var derniereLecture=0;
+  function relire(){
+    derniereLecture=Date.now();
+    return viderFile().then(function(){ return appeler('saisies_semaine',{p_jeton:jeton}); })
+      .then(function(l){
+        var change=appliquerSaisies(l||[]);
+        relu=true; touches={};
+        if(change){ afficherJour(jourActif); construireOnglets(); }
+        // rempli ici mais jamais arrive en base (envoi perdu) : on le renvoie
+        DATA.jours.forEach(function(jr,j){ jr.exos.forEach(function(e,i){
+          var c=j+'-'+i;
+          if(!etat.serveur[c] && aDuLocal(c)) envoyer(i,j);
+        }); });
+      },sansReseau);
+  }
+  // Base injoignable : ce qui a ete touche passe par la file d'attente.
+  function sansReseau(){
+    relu=true;
+    var t=touches; touches={};
+    Object.keys(t).forEach(function(c){ envoyer(t[c][0],t[c][1]); });
+  }
+  // La page restee ouverte se remet a jour quand on y revient.
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden||!relu||Date.now()-derniereLecture<30000) return;
+    var a=document.activeElement;
+    if(a&&a.tagName==='INPUT') return;
+    relire();
+  });
 
   function demarrer(){
     var e=lire(CLE_ETAT);
@@ -988,7 +1122,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     etat.subs=etat.subs||{}; etat.unites=etat.unites||{}; etat.termine=etat.termine||{};
     etat.enPlus=etat.enPlus||{};
     etat.semaine=DATA.semaine; etat.gsubs=etat.gsubs||{};
-    etat.brouillons=etat.brouillons||{};
+    etat.brouillons=etat.brouillons||{}; etat.serveur=etat.serveur||{};
     fixerLangue(DATA.lang);      // le serveur tranche, pas le telephone
     $('entete').hidden=false; $('fin').hidden=false;
     // L'intensite de la semaine et sa technique principale sont ce qui change
@@ -1530,6 +1664,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
          '<span class="unite">reps</span></label>':'')+
       (!ch.charge&&!ch.reps?(function(){
          var d=texteDicte(exo,i);
+         // une serie validee montre ce qui est ENREGISTRE, meme si le coach a
+         // change la consigne depuis
+         if(v&&estPrepa(exo)) d=[v.kg?nb(v.kg)+' '+un:'', v.reps?(v.kg?v.reps:v.reps+' '+tr('reps')):'']
+                                .filter(Boolean).join(' × ')||d;
          return '<span class="rien-txt'+(d?' dicte':'')+'">'+
                 esc(d||tr('rien à saisir'))+'</span>';
        })():'')+
@@ -2310,7 +2448,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
   });
   $('bFermer').addEventListener('click',function(){ $('bilan').hidden=true; });
 
-  window.addEventListener('online',function(){ document.body.classList.remove('offline'); viderFile(); });
+  window.addEventListener('online',function(){ document.body.classList.remove('offline'); if(DATA) relire(); });
   window.addEventListener('offline',function(){ document.body.classList.add('offline'); });
 
   if('serviceWorker' in navigator){
@@ -2329,9 +2467,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     .catch(function(){});
 
   appeler('seance_eleve',{p_jeton:jeton})
-    .then(function(d){ DATA=d; ecrire(CLE_DATA,d); document.body.classList.remove('offline'); demarrer(); viderFile(); })
+    .then(function(d){ DATA=d; ecrire(CLE_DATA,d); document.body.classList.remove('offline'); demarrer(); relire(); })
     .catch(function(){
-      if(DATA){ document.body.classList.add('offline'); return; }
+      if(DATA){ document.body.classList.add('offline'); sansReseau(); return; }
       $('liste').innerHTML='<div class="msg"><h2>'+tr('Séance introuvable')+'</h2>'+
         '<p>'+tr('Impossible de charger les données. Vérifie ta connexion, ou demande un nouveau lien à ton coach.')+'</p></div>';
     });

@@ -277,6 +277,8 @@ body.chrono-actif .page{padding-bottom:152px;}
 .c-fmtline.prepa .f-ch small{font-size:12px;margin-left:2px;font-weight:600;}
 .rpe.prepa{padding:10px 14px 12px;display:flex;flex-direction:column;gap:9px;}
 .rpe.prepa .rpe-ligne{display:flex;align-items:center;gap:10px;}
+.ressenti{padding:0 14px 14px;display:flex;flex-direction:column;gap:7px;}
+.ressenti textarea{width:100%;box-sizing:border-box;min-height:84px;resize:vertical;padding:10px 12px;border:1px solid var(--ligne-forte);border-radius:5px;background:var(--surface,#fff);color:inherit;font:inherit;font-size:16px;line-height:1.4;}
 .rpe.prepa .rpe-tag{font-size:10px;font-weight:700;letter-spacing:1.3px;
   text-transform:uppercase;color:var(--tres-faible);}
 .rpe.prepa .rpe-case{min-width:58px;height:38px;border:1px solid var(--ligne-forte);
@@ -700,6 +702,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     'Retirer une série':'Remove a set',
     'Rien à marquer : aucune répétition prévue.':'Nothing to mark: no reps planned.',
     'Rien à saisir sur cet exercice.':'Nothing to log on this one.',
+    'Ressenti':'How it felt',
+    'Comment tu t’es senti ? Écris ton ressenti ici.':'How did you feel? Write it here.',
     'Protocole à compléter dans la consigne.':'Protocol missing from the instructions.',
     'Travail':'Work',
     'En superset avec':'Superset with',
@@ -973,14 +977,14 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     }
     // un exercice sans saisie (plio) que l'eleve a NOTE : la note doit partir
     // quand meme, portee par une serie vide
-    if(!faites.length && sansSaisie(exo) && etat.rpe[c])
+    if(!faites.length && sansSaisie(exo) && (etat.rpe[c]||(etat.notes||{})[c]))
       faites.push({numero:1, charge:0, reps:0});
     var sv=(etat.serveur||{})[c];
     if(sv && sv.ex!==exo.exercice_id) sv=null;
     return {connue:!!sv, envoi:{p_jeton:jeton, p_exercice_id:exo.exercice_id,
             p_jour:(sv&&sv.jour)||DATA.jours[j].num, p_series:faites,
             p_unite:(etat.unites[c]||uniteDe(exo)).toUpperCase(),
-            p_rpe:etat.rpe[c]||null, p_date:sv?sv.date:((etat.dates||{})[c]||null), p_semaine:DATA.semaine}};
+            p_rpe:etat.rpe[c]||null, p_note:(etat.notes||{})[c]||'', p_date:sv?sv.date:((etat.dates||{})[c]||null), p_semaine:DATA.semaine}};
   }
   function retirerDeFile(c){
     ecrire(CLE_FILE,(lire(CLE_FILE)||[]).filter(function(x){
@@ -1035,12 +1039,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     }));
   }
   function aDuLocal(c){
-    if(etat.rpe[c]) return true;
+    if(etat.rpe[c]||(etat.notes||{})[c]) return true;
     return Object.keys(etat.sets).some(function(k){ return k.indexOf(c+'-')===0; });
   }
   function oublierLocal(c){
     Object.keys(etat.sets).forEach(function(k){ if(k.indexOf(c+'-')===0) delete etat.sets[k]; });
-    delete etat.rpe[c];
+    delete etat.rpe[c]; if(etat.notes) delete etat.notes[c];
   }
   // A quelle carte appartient une saisie. Sans `jour` (saisie ancienne) et sur
   // un exercice present deux fois, on prefere la carte deja remplie ici.
@@ -1086,7 +1090,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
         }); });
       }); });
     });
-    ['sets','brouillons','rpe','unites','subs','gsubs','enPlus','serveur','dates'].forEach(function(nom){
+    ['sets','brouillons','rpe','notes','unites','subs','gsubs','enPlus','serveur','dates'].forEach(function(nom){
       var neuf={}, m=etat[nom]||{};
       Object.keys(m).forEach(function(k){
         var p=k.split('-'), c=corr[p[0]+'-'+p[1]];
@@ -1113,7 +1117,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     sauver();
   }
   function photo(){
-    return JSON.stringify([etat.sets,etat.rpe,etat.unites,etat.subs,etat.enPlus]);
+    return JSON.stringify([etat.sets,etat.rpe,etat.unites,etat.subs,etat.enPlus,etat.notes]);
   }
   function appliquerSaisies(lignes){
     var vus={}, avant=photo();
@@ -1132,6 +1136,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
       var u=String(p.unite||'').toLowerCase();
       if(u==='kg'||u==='lbs') etat.unites[c]=u;
       if(p.rpe) etat.rpe[c]=+p.rpe;
+      if(p.note) etat.notes[c]=String(p.note);
       etat.serveur[c]={ex:p.exercice_id,date:p.date,jour:p.jour};
     });
     // connue hier en base, absente aujourd'hui : effacee depuis un autre appareil
@@ -1167,7 +1172,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
   document.addEventListener('visibilitychange',function(){
     if(document.hidden||!relu||Date.now()-derniereLecture<30000) return;
     var a=document.activeElement;
-    if(a&&a.tagName==='INPUT') return;
+    if(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA')) return;
     relire();
   });
 
@@ -1177,7 +1182,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     etat.subs=etat.subs||{}; etat.unites=etat.unites||{}; etat.termine=etat.termine||{};
     etat.enPlus=etat.enPlus||{};
     etat.semaine=DATA.semaine; etat.gsubs=etat.gsubs||{};
-    etat.brouillons=etat.brouillons||{}; etat.serveur=etat.serveur||{};
+    etat.brouillons=etat.brouillons||{}; etat.serveur=etat.serveur||{}; etat.notes=etat.notes||{};
     fixerLangue(DATA.lang);      // le serveur tranche, pas le telephone
     $('entete').hidden=false; $('fin').hidden=false;
     // L'intensite de la semaine et sa technique principale sont ce qui change
@@ -1692,7 +1697,16 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
         '<span class="v">'+esc(consigne)+'</span></div></div>':'')+
       '<div class="rope-go">'+
         '<p class="rope-note">'+tr('Rien à saisir sur cet exercice.')+'</p>'+
-      '</div>'+rpeSeul(i)+blocSortie(prevu,i,exo)+'</article>';
+      '</div>'+rpeSeul(i)+(/^course /i.test(exo.nom)?ressenti(i):'')+blocSortie(prevu,i,exo)+'</article>';
+  }
+  // Le ressenti de l'eleve sur sa seance : texte libre, range dans
+  // performances.note, relu comme le reste.
+  function ressenti(i){
+    if(!elevePrepa()) return '';
+    var v=(etat.notes||{})[jourActif+'-'+i]||'';
+    return '<div class="ressenti"><label class="rpe-tag" for="note-'+i+'">'+tr('Ressenti')+'</label>'+
+      '<textarea id="note-'+i+'" data-note="'+i+'" rows="3" maxlength="1000" placeholder="'+
+      tr('Comment tu t’es senti ? Écris ton ressenti ici.')+'">'+esc(v)+'</textarea></div>';
   }
   // En PREPA, une plio seule porte sa note, comme celle d'un superset.
   function rpeSeul(i){
@@ -2081,7 +2095,13 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
   });
   // chaque frappe est retenue : c'est ce qui permet de redessiner la page
   // (ajouter une serie, changer d'unite) sans effacer le tableau en cours
+  $('liste').addEventListener('change',function(ev){
+    var n=ev.target.closest&&ev.target.closest('textarea[data-note]');
+    if(n) envoyer(+n.dataset.note);
+  });
   $('liste').addEventListener('input',function(ev){
+    var n=ev.target.closest&&ev.target.closest('textarea[data-note]');
+    if(n){ etat.notes[jourActif+'-'+n.dataset.note]=n.value; sauver(); return; }
     var inp=ev.target.closest('input[data-champ]');
     if(inp) noterBrouillon(inp);
   });

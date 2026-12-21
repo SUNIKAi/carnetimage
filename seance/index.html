@@ -679,6 +679,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     'Pliométrie':'Plyometrics',
     'Protocole':'Protocol',
     'Consigne':'Instructions',
+    'Test de charge':'Load test',
+    'Première fois sur cet exercice : échauffe-toi, puis monte doucement en poids jusqu’à atteindre 12 reps à RPE 8.\nSi tu as atteint une bonne difficulté, à la série 2 par exemple, garde le même poids et complète les séries.\nSi c’est trop facile, monte doucement en poids sur les séries suivantes.\nRemplis les séries en dessous.':
+      'First time on this exercise: warm up, then build the weight up slowly until you reach 12 reps at RPE 8.\nIf you hit a good difficulty, on set 2 for example, keep the same weight and complete the sets.\nIf it is too easy, keep adding weight slowly on the next sets.\nFill in the sets below.',
     'Lancer le chrono':'Start the timer',
     'Tout marquer fait':'Mark all done',
     'Superset':'Superset',
@@ -1320,6 +1323,23 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
       }
     }
     if(!txtRepos) txtRepos=fmtMin(secRepos);
+    if(estTest(exo)){
+      // les reps viennent du format dicte (« 4 x 12 »), pas de la
+      // fourchette de la semaine
+      var mt=String(p.format||'').match(/x\s*(\d+)/i);
+      h+='<div class="c-fmtline prepa">'+
+         '<span class="f-sr">'+nSet+' × '+esc(mt?mt[1]:'')+'</span>'+
+         bascule+
+         (secRepos?'<button class="f-repos" type="button" data-repos="'+i+'" data-sec="'+secRepos+'">'+
+            tr('Repos')+' <b>'+esc(txtRepos)+'</b><span class="ic">\u23f1</span></button>':'')+
+         '</div>'+
+         '<div class="c-info"><span class="lbl">'+tr('Test de charge')+'</span>'+
+         '<span class="v">'+esc(tr(TEXTE_TEST))+'</span></div>';
+      var cT=consigneDe(exo);
+      if(cT) h+='<div class="c-info"><span class="lbl">'+tr('Consigne')+'</span>'+
+                '<span class="v">'+esc(cT)+'</span></div>';
+      return h+blocFinCarte(exo,i,p);
+    }
     if(prep){
       // Tout sur une ligne : series x reps en noir, la charge en rouge,
       // la bascule KG/LBS a cote, le repos au bout. La ligne « objectif »
@@ -1444,9 +1464,20 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
   // ni fourchette : juste le travail a faire. Il n'y a rien a taper —
   // chaque serie se valide d'une coche — et ce qui est ENREGISTRE est la
   // valeur dictee, pas un zero.
+  // ---------- TEST DE CHARGE, a l'interieur de PREPA ----------
+  // Un exercice que l'eleve n'a jamais fait : le coach ne peut pas
+  // dicter de charge. La ligne reste en mode PREPA (donc protegee de
+  // prescrire.py) et son objectif vaut « TEST ». La carte montre le
+  // protocole, des series A REMPLIR (charge + reps), et PAS de RPE.
+  var TEXTE_TEST='Première fois sur cet exercice : échauffe-toi, puis monte doucement en poids jusqu’à atteindre 12 reps à RPE 8.\nSi tu as atteint une bonne difficulté, à la série 2 par exemple, garde le même poids et complète les séries.\nSi c’est trop facile, monte doucement en poids sur les séries suivantes.\nRemplis les séries en dessous.';
+  function estTest(exo){
+    var p=exo.prescription;
+    return !!p && String(p.mode||'').toUpperCase()==='PREPA'
+        && /^\s*test\b/i.test(String(p.objectif||''));
+  }
   function estPrepa(exo){
     return String((exo.prescription&&exo.prescription.mode)||'')
-           .toUpperCase()==='PREPA';
+           .toUpperCase()==='PREPA' && !estTest(exo);
   }
   // Ce que le coach a dicte, en clair a la place des champs.
   // Ce que le coach a dicte sur une carte PREPA. DEUX formes :
@@ -1920,7 +1951,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
         series+=ligneSerie(idx,i,exo,s,'S'+(s+1));
       }
       series+='<div class="serie-outils">'+
-        '<button type="button" class="s-out" data-toutfait="'+i+'">✓ '+tr('Tout marquer fait')+'</button>'+
+        (estTest(exo)?'':'<button type="button" class="s-out" data-toutfait="'+i+'">✓ '+tr('Tout marquer fait')+'</button>')+
         '<button type="button" class="s-out" data-plusserie="'+i+'">+ '+tr('Ajouter une série')+'</button>'+
         (enPlus(idx,i)>0?'<button type="button" class="s-out" data-moinsserie="'+i+'">− '+tr('Retirer une série')+'</button>':'')+
       '</div>';

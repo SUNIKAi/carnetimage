@@ -211,6 +211,7 @@ body.chrono-actif .page{padding-bottom:152px;}
   color:var(--tres-faible);margin-top:6px;}
 .c-info{padding:10px 14px 0;}
 .c-info:last-of-type{padding-bottom:12px;}
+.c-info .v .alerte{color:var(--accent);font-weight:600;}
 .c-info .lbl{display:block;font-size:9.5px;font-weight:600;letter-spacing:1.4px;
   text-transform:uppercase;color:var(--tres-faible);margin-bottom:3px;}
 /* pre-line : une consigne de coach peut tenir en plusieurs lignes.
@@ -1213,13 +1214,28 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
   function sauver(){ ecrire(CLE_ETAT,etat); }
   function verrouille(){ return !!etat.termine[jourActif]; }
 
+  // Un titre de jour qui commence par « # » EST le nom de l'onglet
+  // (« #Upper ») : le coach nomme la seance au lieu de la numeroter.
+  function jourNomme(j){ return /^\s*#/.test(String(j.titre||'')); }
+  function nomJour(j){
+    return jourNomme(j) ? String(j.titre).replace(/^\s*#\s*/,'') : 'Day '+j.num;
+  }
+  // Dans une consigne, une ligne qui commence par « ! » est un
+  // commentaire du coach, ecrit en rouge.
+  function htmlConsigne(txt){
+    return String(txt||'').split('\n').map(function(l){
+      var m=l.match(/^\s*!\s*(.*)$/);
+      return m ? '<span class="alerte">'+esc(m[1])+'</span>' : esc(l);
+    }).join('\n');
+  }
+
   function construireOnglets(){
     var o=$('onglets'); o.innerHTML='';
     DATA.jours.forEach(function(j,idx){
       var b=document.createElement('button');
       b.className='onglet'; b.type='button'; b.setAttribute('role','tab');
       b.setAttribute('aria-selected',String(idx===jourActif));
-      b.innerHTML='Day '+j.num+'<span class="pt" style="display:'+(etat.termine[idx]?'inline-block':'none')+'"></span>';
+      b.innerHTML=esc(nomJour(j))+'<span class="pt" style="display:'+(etat.termine[idx]?'inline-block':'none')+'"></span>';
       b.addEventListener('click',function(){ jourActif=idx; construireOnglets(); afficherJour(idx); window.scrollTo(0,0); });
       o.appendChild(b);
     });
@@ -1337,12 +1353,13 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
          bascule+
          (secRepos?'<button class="f-repos" type="button" data-repos="'+i+'" data-sec="'+secRepos+'">'+
             tr('Repos')+' <b>'+esc(txtRepos)+'</b><span class="ic">\u23f1</span></button>':'')+
-         '</div>'+
+         '</div>';
+      if(!estLibre(exo)) h+=
          '<div class="c-info"><span class="lbl">'+tr('Test de charge')+'</span>'+
          '<span class="v">'+esc(tr(TEXTE_TEST))+'</span></div>';
       var cT=consigneDe(exo);
       if(cT) h+='<div class="c-info"><span class="lbl">'+tr('Consigne')+'</span>'+
-                '<span class="v">'+esc(cT)+'</span></div>';
+                '<span class="v">'+htmlConsigne(cT)+'</span></div>';
       return h+blocFinCarte(exo,i,p);
     }
     if(prep){
@@ -1369,7 +1386,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
       // ici, sinon elle n'existe que dans la base.
       var cP=consigneDe(exo);
       if(cP) h+='<div class="c-info"><span class="lbl">'+tr('Consigne')+'</span>'+
-                '<span class="v">'+esc(cP)+'</span></div>';
+                '<span class="v">'+htmlConsigne(cP)+'</span></div>';
       return h+blocFinCarte(exo,i,p);
     }
     h+='<div class="c-fmtline">'+
@@ -1383,7 +1400,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     var consigneCoach=consigneDe(exo), bIso=boutonIso(exo,i);
     if(consigneCoach||bIso){
       h+='<div class="c-info"><span class="lbl">'+tr('Consigne')+'</span>'+
-         (consigneCoach?'<span class="v">'+esc(consigneCoach)+'</span>':'')+
+         (consigneCoach?'<span class="v">'+htmlConsigne(consigneCoach)+'</span>':'')+
          (bIso?'<div>'+bIso+'</div>':'')+'</div>';
     }
 
@@ -1478,7 +1495,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
   function estTest(exo){
     var p=exo.prescription;
     return !!p && String(p.mode||'').toUpperCase()==='PREPA'
-        && /^\s*test\b/i.test(String(p.objectif||''));
+        && /^\s*(test|libre)\b/i.test(String(p.objectif||''));
+  }
+  // CHARGE LIBRE : les reps sont dictees, la charge est a trouver
+  // (nouvelle machine). Memes champs qu'un test, sans le protocole.
+  function estLibre(exo){
+    return estTest(exo) && /^\s*libre\b/i.test(String(exo.prescription.objectif||''));
   }
   function estPrepa(exo){
     return String((exo.prescription&&exo.prescription.mode)||'')
@@ -1938,7 +1960,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
       var ef=exoEffectif(e,idx,i);
       if(!sansSaisie(ef)) nbs+=nbSeries(idx,i,ef);
     });
-    $('hJour').textContent='Day '+j.num+' — '+j.titre;
+    $('hJour').textContent=jourNomme(j)?nomJour(j):('Day '+j.num+' — '+j.titre);
     $('hSous').textContent=DATA.eleve+' · '+nbex+' '+tr('exercices')+
                            ' · '+nbs+' '+tr('séries');
 

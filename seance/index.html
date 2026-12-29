@@ -1688,7 +1688,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
         (pr?'<button class="go-rope" type="button" data-rope="'+i+'">▶ '+tr('Lancer le chrono')+'</button>'
            :'<p class="rope-note">'+tr('Protocole à compléter dans la consigne.')+'</p>')+
         '<p class="rope-note">'+tr('Rien à saisir sur cet exercice.')+'</p>'+
-      '</div>'+blocSortie(prevu,i,exo)+'</article>';
+      '</div>'+rpeSeul(i)+blocSortie(prevu,i,exo)+'</article>';
   }
 
   // Le bandeau « Remplace X » et les outils (revenir, changer, historique),

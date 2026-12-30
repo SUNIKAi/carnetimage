@@ -707,6 +707,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     'Comment tu t’es senti ? Écris ton ressenti ici.':'How did you feel? Write it here.',
     'Protocole à compléter dans la consigne.':'Protocol missing from the instructions.',
     'Travail':'Work',
+    'Préparation':'Get ready',
     'En superset avec':'Superset with',
     'on enchaîne sans repos.':'no rest in between.',
     'Carnet de séance':'Training sheet',
@@ -1652,7 +1653,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
   }
   function phasesRope(exo){
     var p=protocoleRope(exo); if(!p) return [];
-    var out=[];
+    // 5 s pour se mettre en place : on touche le bouton, PUIS on s'installe.
+    var out=[{sec:5, libelle:tr('Préparation')}];
     for(var k=1;k<=p.tours;k++){
       out.push({sec:p.travail, libelle:tr('Travail')+' '+k+'/'+p.tours});
       if(p.repos>0 && k<p.tours)

@@ -1369,6 +1369,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
       // disparait, elle ne ferait que repeter la charge.
       var uP=uniteChoisie(i);
       var vP=prep.charge?nb(conv(prep.charge,prep.unite,uP)):'';
+      // une tenue dictee (« 4 x 20s ») : sans le « s », 20 se lirait
+      // comme vingt repetitions
+      var mS=String(p.format||'').match(/x\s*(\d+)\s*s\b/i);
+      if(mS) reps=mS[1]+' s';
       h+='<div class="c-fmtline prepa">'+
          '<span class="f-sr">'+nSet+' × '+esc(reps||'')+'</span>'+
          (vP?'<span class="f-ch">'+esc(vP)+'<small>'+esc(uP)+'</small></span>':'')+
@@ -1385,9 +1389,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
       // coach (« 4 series par bras... ») n'etait donc affichee nulle
       // part, alors que seance_eleve la renvoie bien. Elle est ajoutee
       // ici, sinon elle n'existe que dans la base.
-      var cP=consigneDe(exo);
-      if(cP) h+='<div class="c-info"><span class="lbl">'+tr('Consigne')+'</span>'+
-                '<span class="v">'+htmlConsigne(cP)+'</span></div>';
+      var cP=consigneDe(exo), bP=boutonIso(exo,i);
+      if(cP||bP) h+='<div class="c-info"><span class="lbl">'+tr('Consigne')+'</span>'+
+                (cP?'<span class="v">'+htmlConsigne(cP)+'</span>':'')+
+                (bP?'<div>'+bP+'</div>':'')+'</div>';
       return h+blocFinCarte(exo,i,p);
     }
     h+='<div class="c-fmtline">'+
